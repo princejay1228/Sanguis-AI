@@ -1,0 +1,5 @@
+# MADE BY JAYADEEP J
+-r requirements.txt
+httpx==0.28.1
+pypdf==5.9.0
+playwright==1.57.0

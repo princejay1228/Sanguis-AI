@@ -1,0 +1,50 @@
+{
+  "author": "MADE BY JAYADEEP J",
+  "source": "https://archive.ics.uci.edu/ml/machine-learning-databases/00571/hcvdat0.csv",
+  "dataset": "hcv_subset.csv",
+  "rows": 108,
+  "train": 81,
+  "test": 27,
+  "classes": [
+    "Donor cohort",
+    "Other studied cohort"
+  ],
+  "features": [
+    "ALT",
+    "AST",
+    "GGT"
+  ],
+  "sha256": "eb84d64a67423dc585d925b13a5eb07b54d10627f9a209919ea18a7afdcfce8e",
+  "versions": {
+    "sklearn": "1.8.0",
+    "xgboost": "3.1.3"
+  },
+  "limitation": "Educational binary cohort baseline, not a disease detector. Small, nonrandom dataset subset; no clinical or external validation. Scores are uncalibrated.",
+  "models": {
+    "XGBoost": {
+      "accuracy": 0.8518518518518519,
+      "precision": 0.8333333333333333,
+      "recall": 0.8333333333333333,
+      "f1": 0.8333333333333333,
+      "matrix": [
+        [
+          7,
+          2
+        ],
+        [
+          2,
+          16
+        ]
+      ]
+    }
+  },
+  "repeat_cv": {
+    "folds": 9,
+    "accuracy_mean": 0.9043209876543208,
+    "accuracy_sd": 0.01902596914496596,
+    "f1_mean": 0.8867978256555593,
+    "f1_sd": 0.023819131890541557,
+    "limitation": "Repeated splits of same nonrandom subset; not independent validation."
+  },
+  "model_version": "6aa8ec2cf6f81be2254f712bbcf45bdee80d5ba624d40639a60e9c59ba3d1c4e"
+}

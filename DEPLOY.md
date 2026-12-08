@@ -1,0 +1,10 @@
+<!-- MADE BY JAYADEEP J -->
+# Deploy SANGUIS AI — Evidence-Guard Edition
+Upload the contents of this directory (not the enclosing ZIP) to your GitHub repository. No keys are bundled.
+
+1. Render: create a Python web service from the repository, or import `render.yaml` as a Blueprint. Build `pip install -r requirements.txt`; start `uvicorn app:app --host 0.0.0.0 --port $PORT`. Python 3.13.5. Set `SANGUIS_HOSTED=true`, `NVIDIA_API_KEY` (fresh key), `SANGUIS_ACCESS_CODE` and `SANGUIS_ADMIN_CODE` (distinct random strings at least 16 characters each), and `SANGUIS_SIGNING_SECRET` (random string at least 32 characters; keep stable). Use the HTTPS service origin.
+2. Vercel: import the same repository, Framework preset Other, Root directory repository root, Build `node build.mjs`, Output `dist`. Set `BACKEND_ORIGIN` to the HTTPS Render origin. Deploy.
+3. Render: set `FRONTEND_ORIGINS` to the exact Vercel HTTPS origin without trailing slash. Redeploy. Check `/api/status`, use the access code when prompted, and use the administrator code only for training and reference refresh. The frontend stores codes in memory only. Use private demonstrations; no real identifiable reports.
+4. Test synthetic sample input, verified units/ranges, named reports and + attachment, supported questions, unsupported requests, cloud refusal/fallback, PDF export, archive save/delete, mobile focus and offline reload. Verify actual NVIDIA model availability. Tesseract requires a separate system executable; prefer Qwen or manual entry on hosted services.
+
+Vercel hosts frontend only. API, training, scraper and PDF run on Render. `SANGUIS_HOSTED` enforces shared demonstration roles and a process-wide quota, not production identity, medical compliance or multi-tenant access. Free hosting can sleep; network timeouts can prevent a successful review. Cloud model IDs are configurable in `.env.example`. Never publish API keys or signing/access codes. Use a rotated key; previous credential was exposed in conversation. Clinical validation pending.

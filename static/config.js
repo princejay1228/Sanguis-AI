@@ -1,0 +1,2 @@
+/* MADE BY JAYADEEP J */
+window.SANGUIS_API_ORIGIN = '';

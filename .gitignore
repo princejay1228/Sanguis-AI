@@ -1,0 +1,10 @@
+# MADE BY JAYADEEP J
+.env
+.venv/
+__pycache__/
+*.pyc
+
+# MADE BY JAYADEEP J
+data/public_reference_cache.json
+data/public_reference_cache.tmp
+dist/
