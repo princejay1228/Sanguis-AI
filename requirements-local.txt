@@ -1,0 +1,3 @@
+# MADE BY JAYADEEP J
+-r requirements.txt
+pytesseract==0.3.13

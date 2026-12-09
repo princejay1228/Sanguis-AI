@@ -1,3 +1,3 @@
 // MADE BY JAYADEEP J
-import {mkdir,cp,copyFile,writeFile} from 'node:fs/promises';
-const raw=process.env.BACKEND_ORIGIN;if(!raw)throw Error('Set BACKEND_ORIGIN to your HTTPS backend URL');const u=new URL(raw);if(u.protocol!=='https:'||u.username||u.password)throw Error('Use an HTTPS backend origin');await mkdir('dist/static',{recursive:true});await cp('static','dist/static',{recursive:true});await copyFile('static/index.html','dist/index.html');await copyFile('static/sw.js','dist/sw.js');await writeFile('dist/static/config.js','/* MADE BY JAYADEEP J */\nwindow.SANGUIS_API_ORIGIN = '+JSON.stringify(u.origin)+';\n');
+// Legacy build override compatibility; native FastAPI preset does not need this.
+console.log('SANGUIS AI: FastAPI serves frontend and API on the same origin. Clear old Vercel build/output/install overrides.');

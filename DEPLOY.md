@@ -1,10 +1,42 @@
 <!-- MADE BY JAYADEEP J -->
-# Deploy SANGUIS AI — Evidence-Guard Edition
-Upload the contents of this directory (not the enclosing ZIP) to your GitHub repository. No keys are bundled.
+# SANGUIS AI — Deploy to Vercel alone
+One Vercel project serves both the interface and FastAPI API. NVIDIA remains the external inference provider; no Render service or BACKEND_ORIGIN is required.
 
-1. Render: create a Python web service from the repository, or import `render.yaml` as a Blueprint. Build `pip install -r requirements.txt`; start `uvicorn app:app --host 0.0.0.0 --port $PORT`. Python 3.13.5. Set `SANGUIS_HOSTED=true`, `NVIDIA_API_KEY` (fresh key), `SANGUIS_ACCESS_CODE` and `SANGUIS_ADMIN_CODE` (distinct random strings at least 16 characters each), and `SANGUIS_SIGNING_SECRET` (random string at least 32 characters; keep stable). Use the HTTPS service origin.
-2. Vercel: import the same repository, Framework preset Other, Root directory repository root, Build `node build.mjs`, Output `dist`. Set `BACKEND_ORIGIN` to the HTTPS Render origin. Deploy.
-3. Render: set `FRONTEND_ORIGINS` to the exact Vercel HTTPS origin without trailing slash. Redeploy. Check `/api/status`, use the access code when prompted, and use the administrator code only for training and reference refresh. The frontend stores codes in memory only. Use private demonstrations; no real identifiable reports.
-4. Test synthetic sample input, verified units/ranges, named reports and + attachment, supported questions, unsupported requests, cloud refusal/fallback, PDF export, archive save/delete, mobile focus and offline reload. Verify actual NVIDIA model availability. Tesseract requires a separate system executable; prefer Qwen or manual entry on hosted services.
+## 1. Update the GitHub repository
+Extract the ZIP into the repository root, replacing old files (including hidden `.python-version` and `.env.example`). Remove old `render.yaml` if present. Do not upload `.env`, personal reports, or credentials. Commit and push the files to main. The ZIP is the entire project, not an incremental patch.
 
-Vercel hosts frontend only. API, training, scraper and PDF run on Render. `SANGUIS_HOSTED` enforces shared demonstration roles and a process-wide quota, not production identity, medical compliance or multi-tenant access. Free hosting can sleep; network timeouts can prevent a successful review. Cloud model IDs are configurable in `.env.example`. Never publish API keys or signing/access codes. Use a rotated key; previous credential was exposed in conversation. Clinical validation pending.
+## 2. Configure the Vercel project
+Import the updated repository or open its existing project. Under Settings > Build and Deployment (or Build & Development Settings), choose FastAPI, root directory `./`. Turn OFF previous overrides for Build Command (`node build.mjs`), Install Command (`echo Static frontend`), and Output Directory (`dist`). Use framework defaults; do not choose Other or specify dist. The native entry point is `app.py`; Python 3.13 is specified in `.python-version`. The compatibility `build.mjs` is not needed. Enable Fluid Compute and use the Hobby-compatible function duration configured in vercel.json.
+
+## 3. Environment variables
+In Settings > Environment Variables, set the following for Production and for Preview if using preview deployments. Never put these values in static/config.js or commit them.
+
+| Name | Value |
+|---|---|
+| NVIDIA_API_KEY | Fresh, rotated NVIDIA key |
+| SANGUIS_ACCESS_CODE | Random private string, 16+ characters |
+| SANGUIS_ADMIN_CODE | Different random private string, 16+ characters |
+| SANGUIS_SIGNING_SECRET | Stable random secret, 32+ characters |
+| SANGUIS_HOSTED | true |
+
+Use a password manager to generate the codes. The signing secret must remain stable across deployments to validate previously signed PDF results. Vercel mode enforces hosted safeguards automatically. Remove old BACKEND_ORIGIN and FRONTEND_ORIGINS variables; neither is needed. Optional model overrides are documented in `.env.example`.
+
+## 4. Redeploy
+Deploy the new main commit (disable the old build cache if diagnosing dependency failures). Check the deployment's `/api/status`: expect serverless=true, local_ocr=false, and nvidia=true when a key is configured. Then open `/` and test only synthetic/de-identified values. Use the private access code when prompted; only use the admin code for training or manual reference refresh. Try image extraction, named reports, + attachment, evidence review, fallback, PDF and archive save/delete.
+
+## Serverless behavior
+- Same-origin `/api/*` routes, no backend URL or cross-origin setup. Frontend files served by FastAPI or Vercel static promotion.
+- CPU-only `xgboost-cpu==3.1.3` replaces the GPU package. Existing saved trained model is unchanged. A fresh dependency install and actual Vercel bundle size were not verified in the development sandbox.
+- Live training performs real public-dataset evaluation but does not replace the immutable deployed model. To update the fallback persistently, run train.py locally and commit its new model artifacts.
+- Scraper writes public cache to `/tmp` only. Cache and per-process quotas are best-effort and not shared across instances. No user data is written there. IndexedDB remains unchanged and origin-specific.
+- Images above the 3 MB binary transport budget are compressed in the browser, with an 8 MiB original limit. Oversized images are rejected if compression cannot meet the limit. Verify all extracted values against the original report. Local Tesseract is desktop-only; use configured Qwen/alternative vision or manual input on Vercel.
+- The NVIDIA inference request budget and Evidence Guard remain intact. Availability, latency, rate limits and provider model access can still cause abstention. Use only de-identified data with explicit consent.
+- Keep Vercel URLs private for synthetic demonstration. Shared access codes and process-wide quotas are not production authentication or clinical compliance. Clinical validation pending.
+
+## Troubleshooting
+- Old BACKEND_ORIGIN error or echo Static frontend: check latest Git commit and remove old build/install/output overrides.
+- Startup failure: check all three private secrets and minimum lengths, and that access/admin codes differ.
+- Dependency or function bundle failure: confirm CPU-only XGBoost and Python 3.13; inspect Vercel build logs. The Vercel CLI and live hosted build were not available during local testing.
+- NVIDIA configured does not mean live model access was confirmed. Test with synthetic input; if unavailable, the existing cloud alternatives or limited local fallback are attempted.
+
+Official documentation: https://vercel.com/docs/frameworks/backend/fastapi and https://vercel.com/docs/functions/runtimes/python.

@@ -27,7 +27,8 @@ SEEDS = {
  'creatinine': 'Creatinine is a waste product measured in blood or urine to help assess kidney function. Other information and tests may be needed to interpret a creatinine result.',
 }
 # Concise original paraphrases of the cited public pages, not copied text.
-CACHE = ROOT / 'data' / 'public_reference_cache.json'
+# Vercel bundles are read-only. This cache is per warm instance, never durable.
+CACHE = Path('/tmp/sanguis-public-reference-cache.json') if os.getenv('VERCEL')=='1' else ROOT / 'data' / 'public_reference_cache.json'
 LOCK = threading.Lock()
 LAST_REFRESH=0.0
 TTL=3600
@@ -92,7 +93,10 @@ def refresh(force=False):
             except Exception: errors.append(title+' — fetch/parse failed')
         if updated:
             old={d['id']:d for d in documents() if d['id'].endswith(':web')}; old.update({d['id']:d for d in updated})
-            temp=CACHE.with_suffix('.tmp'); temp.write_text(json.dumps(list(old.values()),ensure_ascii=False),encoding='utf-8'); temp.replace(CACHE)
+            try:
+                temp=CACHE.with_suffix('.tmp'); temp.write_text(json.dumps(list(old.values()),ensure_ascii=False),encoding='utf-8'); temp.replace(CACHE)
+            except OSError:
+                return {'status':'Cache unavailable; bundled references retained','updated':0,'errors':errors}
         return {'status':'Refresh complete' if updated else 'No live excerpts retrieved; bundled references retained','updated':len(updated),'errors':errors}
     finally: LOCK.release()
 

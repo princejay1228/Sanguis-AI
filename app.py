@@ -22,7 +22,8 @@ GEMINI=os.getenv('GEMINI_API_KEY') or os.getenv('GOOGLE_API_KEY'); HF=os.getenv(
 NVIDIA=os.getenv('NVIDIA_API_KEY') or os.getenv('NVIDIA_NIM_API_KEY')
 ACCESS_CODE=os.getenv('SANGUIS_ACCESS_CODE','').strip()
 ADMIN_CODE=os.getenv('SANGUIS_ADMIN_CODE','').strip()
-HOSTED=os.getenv('SANGUIS_HOSTED','').lower()=='true'
+SERVERLESS=os.getenv('VERCEL')=='1'
+HOSTED=SERVERLESS or os.getenv('SANGUIS_HOSTED','').lower()=='true'
 if HOSTED and (len(ACCESS_CODE)<16 or len(ADMIN_CODE)<16 or ACCESS_CODE==ADMIN_CODE or len(os.getenv('SANGUIS_SIGNING_SECRET',''))<32): raise RuntimeError('Hosted mode requires distinct access and admin codes and a stable signing secret.')
 QUOTA_LOCK=threading.Lock(); QUOTA=[]
 NVIDIA_MODEL=os.getenv('NVIDIA_VISION_MODEL','qwen/qwen3.5-122b-a10b')
@@ -31,13 +32,15 @@ NVIDIA_URL='https://integrate.api.nvidia.com/v1/chat/completions'
 # Per-process signature binds generated evidence to verified input.
 EVIDENCE_KEY=os.getenv('SANGUIS_SIGNING_SECRET','').encode() or secrets.token_bytes(32)
 BUNDLE=joblib.load(ROOT/'models/bundle.joblib'); METRICS=json.loads((ROOT/'models/metrics.json').read_text())
+MAX_IMAGE_BYTES=3_000_000 if SERVERLESS else 8*1024*1024
+MAX_BODY_BYTES=4_200_000 if SERVERLESS else 15_000_000
 TRAIN_LOCK=threading.Lock(); DEBATE_LOCK=threading.BoundedSemaphore(2); LAST_TRAIN=0
 FEATURES=BUNDLE['features']; CLASSES=BUNDLE['classes']; UNITS=dict(zip(FEATURES,['years','m/f','g/L','U/L','U/L','U/L','µmol/L','kU/L','mmol/L','µmol/L','U/L','g/L']))
 app=FastAPI(title='SANGUIS AI',docs_url='/api/docs',redoc_url=None)
 origins=[x.strip() for x in os.getenv('FRONTEND_ORIGINS','').split(',') if x.strip()]
 @app.middleware('http')
 async def headers(request:Request,call_next):
-    if request.headers.get('content-length','0').isdigit() and int(request.headers.get('content-length','0'))>15_000_000: return JSONResponse({'detail':'File too large'},413)
+    if request.headers.get('content-length','0').isdigit() and int(request.headers.get('content-length','0'))>MAX_BODY_BYTES: return JSONResponse({'detail':'File too large'},413)
     if ACCESS_CODE and request.method=='POST' and request.url.path.startswith('/api/') and not hmac.compare_digest(request.headers.get('X-Sanguis-Access','').encode(),ACCESS_CODE.encode()):
         return JSONResponse({'detail':'Project access code required.'},401,headers={'Cache-Control':'no-store'})
     if request.method=='POST' and request.url.path in ('/api/train','/api/references/refresh') and ADMIN_CODE and not hmac.compare_digest(request.headers.get('X-Sanguis-Admin','').encode(),ADMIN_CODE.encode()):
@@ -56,7 +59,7 @@ def home(): return FileResponse(ROOT/'static/index.html')
 @app.get('/sw.js')
 def sw(): return FileResponse(ROOT/'static/sw.js',media_type='application/javascript',headers={'Cache-Control':'no-cache'})
 @app.get('/api/status')
-def status(): return {'nvidia':bool(NVIDIA),'nvidia_model':NVIDIA_MODEL,'gemini':bool(GEMINI),'huggingface':bool(HF),'hf_model':HF_MODEL,'gemini_model':GEMINI_MODEL,'metrics':METRICS,'storage':'IndexedDB only','reasoning_model':os.getenv('NVIDIA_REASONING_MODEL',rag.MODEL),'retriever':'Local TF-IDF','reference_count':len(rag.documents())}
+def status(): return {'nvidia':bool(NVIDIA),'nvidia_model':NVIDIA_MODEL,'gemini':bool(GEMINI),'huggingface':bool(HF),'hf_model':HF_MODEL,'gemini_model':GEMINI_MODEL,'metrics':METRICS,'serverless':SERVERLESS,'local_ocr':not SERVERLESS,'max_image_bytes':MAX_IMAGE_BYTES,'storage':'IndexedDB only','reasoning_model':os.getenv('NVIDIA_REASONING_MODEL',rag.MODEL),'retriever':'Local TF-IDF','reference_count':len(rag.documents())}
 def classify(body:dict, predict=True):
     if body.get('verified') is not True: raise HTTPException(400,'Confirm values and units first.')
     bundle=BUNDLE; baseline=bundle['baseline']
@@ -79,8 +82,11 @@ def retrain(body:dict):
     if not TRAIN_LOCK.acquire(blocking=False): raise HTTPException(429,'Training already running.')
     try:
         if time.monotonic()-LAST_TRAIN<10: raise HTTPException(429,'Please wait before retraining.')
-        BUNDLE,METRICS=train.fit(ROOT/'data/hcv_subset.csv'); LAST_TRAIN=time.monotonic()
-        return METRICS
+        new_bundle,new_metrics=train.fit(ROOT/'data/hcv_subset.csv'); LAST_TRAIN=time.monotonic()
+        if SERVERLESS:
+            return {**new_metrics,'training_mode':'evaluation_only'}
+        BUNDLE,METRICS=new_bundle,new_metrics
+        return {**METRICS,'training_mode':'in_memory'}
     finally: TRAIN_LOCK.release()
 def unified_events(body):
     try: body=contracts.ReviewInput.model_validate(body).model_dump()
@@ -137,12 +143,13 @@ def parse_json(s):
 @app.post('/api/extract')
 def extract(body:dict):
     try:
-        raw=base64.b64decode(body['image'],validate=True); assert len(raw)<=8*1024*1024
+        raw=base64.b64decode(body['image'],validate=True); assert len(raw)<=MAX_IMAGE_BYTES
         im=Image.open(io.BytesIO(raw)); assert im.format in ('JPEG','PNG'); assert im.width*im.height<30_000_000; im=im.convert('RGB'); im.thumbnail((2200,2200)); buf=io.BytesIO(); im.save(buf,format='JPEG',quality=90); image=base64.b64encode(buf.getvalue()).decode()
-    except Exception: raise HTTPException(400,'Choose a valid JPG or PNG under 8 MB.')
+    except Exception: raise HTTPException(400,f'Choose a valid JPG or PNG under {MAX_IMAGE_BYTES/1_000_000:g} MB.')
     provider=body.get('provider','local')
     try:
         if provider=='local':
+            if SERVERLESS: raise HTTPException(400,'Local OCR is unavailable on Vercel. Use configured cloud extraction or manual input.')
             import pytesseract
             if os.getenv('TESSERACT_CMD'): pytesseract.pytesseract.tesseract_cmd=os.getenv('TESSERACT_CMD')
             text=pytesseract.image_to_string(im,timeout=25); fields={}
@@ -158,7 +165,7 @@ def extract(body:dict):
             r=requests.post(NVIDIA_URL,headers={'Authorization':'Bearer '+NVIDIA,'Accept':'application/json'},json={'model':NVIDIA_MODEL,'messages':[{'role':'user','content':[{'type':'text','text':PROMPT},{'type':'image_url','image_url':{'url':'data:image/jpeg;base64,'+image}}]}],'max_tokens':2048,'temperature':0.1,'stream':False,'chat_template_kwargs':{'enable_thinking':False}},timeout=60,allow_redirects=False); r.raise_for_status(); s=r.json()['choices'][0]['message']['content']
         elif provider=='hf' and HF:
             r=requests.post('https://router.huggingface.co/v1/chat/completions',headers={'Authorization':'Bearer '+HF},json={'model':HF_MODEL,'messages':[{'role':'user','content':[{'type':'text','text':PROMPT},{'type':'image_url','image_url':{'url':'data:image/jpeg;base64,'+image}}]}],'max_tokens':1000},timeout=45); r.raise_for_status(); s=r.json()['choices'][0]['message']['content']
-        else: raise HTTPException(400,'Provider not configured. Choose local OCR or manual input.')
+        else: raise HTTPException(400,'Provider not configured. Choose a configured cloud provider or manual input.')
         obj=parse_json(s); fields=obj.get('fields',{})
         if type(fields) is not dict: raise ValueError('Invalid extraction schema')
         unknown=sorted(set(fields)-set(FEATURES)); extra=obj.get('unsupported_fields',[]); unknown=sorted(set(unknown+[x for x in extra[:40] if type(x) is str and re.fullmatch(r'[A-Za-z0-9 .()/%+-]{1,60}',x) and x not in FEATURES])) if type(extra) is list else unknown; accepted={}; issues=[]
@@ -175,7 +182,7 @@ def extract(body:dict):
             except (ValueError,TypeError,KeyError,OverflowError): issues.append(f)
         return {'fields':accepted,'provider':provider,'unsupported_fields':unknown,'invalid_fields':issues,'note':'Verify all values, source units and intervals. Unsupported or invalid entries are not analyzed.'}
     except HTTPException: raise
-    except Exception: raise HTTPException(502,'Extraction unavailable or provider rejected the request. Try local OCR or manual entry.')
+    except Exception: raise HTTPException(502,'Extraction unavailable or provider rejected the request. Try another configured provider or manual entry.')
 @app.post('/api/report')
 def report(body:dict):
     # Recompute from verified values rather than trust client-generated predictions.

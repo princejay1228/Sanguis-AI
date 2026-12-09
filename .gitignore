@@ -8,3 +8,8 @@ __pycache__/
 data/public_reference_cache.json
 data/public_reference_cache.tmp
 dist/
+
+.vercel/
+.env.local
+.env.*.local
+extra-results.json
